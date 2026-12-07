@@ -95,7 +95,7 @@ Integration tests launch a VS Code host. The runner attempts to install the Kotl
 ## Release workflow
 
 Release automation is configured in `.github/workflows/release.yml` and triggers on tags matching `v*.*.*`.
-Release preparation automation lives in `.github/workflows/prepare-release.yml`, and automatic tagging for merged release PRs lives in `.github/workflows/tag-release.yml`.
+The `Prepare Release` workflow opens the release PR. The `CI` workflow calls `Tag Release` after the release passes all CI checks on `main`.
 
 ### Required secrets
 
@@ -109,8 +109,9 @@ Set these in GitHub repository settings:
    - The workflow updates `package.json`, `package-lock.json`, and `CHANGELOG.md`, then opens a PR from `release/v0.0.7`.
    - For a local dry run, use `npm run release:prepare -- 0.0.7`.
 2. Review and merge the release PR into `main`.
-3. The `Tag Release` workflow automatically creates the matching `v*.*.*` tag after a `release/v*` PR is merged into `main`, then dispatches the `Release` workflow for that tag.
-   - It does not run for ordinary trunk-based commits to `main`.
+3. When a push to `main` changes the version in `package.json` and all CI checks pass, CI calls `Tag Release` with the tested commit SHA.
+   - `Tag Release` checks for a matching changelog section and creates the version tag if it does not already exist. It then dispatches `Release` for the new tag.
+   - To retry tagging manually, run `Tag Release` with the tested commit SHA. If the tag already exists, run `Release` for that tag with `gh workflow run release.yml --ref v0.0.7`, substituting the version you want to release.
 4. The release workflow then:
    - validates tag/version match
    - runs `npm run test:unit`

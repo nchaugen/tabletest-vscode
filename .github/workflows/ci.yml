@@ -7,10 +7,14 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      version-changed: ${{ steps.release.outputs.version-changed }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '0' || '1' }}
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -23,6 +27,18 @@ jobs:
 
       - name: Run test suite
         run: npm run test:unit
+
+      - name: Detect release version change
+        id: release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          PREVIOUS_COMMIT: ${{ github.event.before }}
+        run: |
+          previous_version=$(git show "$PREVIOUS_COMMIT:package.json" | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).version')
+          current_version=$(node -p 'require("./package.json").version')
+          if [[ "$current_version" != "$previous_version" ]]; then
+            echo "version-changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
   integration:
     name: Integration (${{ matrix.compatibility-target }})
@@ -78,3 +94,13 @@ jobs:
 
       - name: Run web integration tests
         run: npm run test:integration:web
+
+  tag-release:
+    needs: [test, integration, web-integration]
+    if: needs.test.outputs.version-changed == 'true'
+    permissions:
+      actions: write
+      contents: write
+    uses: ./.github/workflows/tag-release.yml
+    with:
+      ref: ${{ github.sha }}
