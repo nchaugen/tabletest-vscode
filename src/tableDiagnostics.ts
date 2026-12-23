@@ -1,10 +1,9 @@
 import * as vscode from "vscode";
 import { extractAnnotationTables, findTableIssues } from "./parser";
-import type { AnnotationHostLanguage } from "./parser";
+import type { AnnotationHostLanguage, TableIssue } from "./parser";
 import type { ExtractedTableStringArrayRow } from "./parser";
 
 const diagnosticSource = "tabletest";
-const diagnosticCode = "invalidCollectionSyntax";
 
 export function registerTableDiagnostics(context: vscode.ExtensionContext): vscode.DiagnosticCollection {
   const collection = vscode.languages.createDiagnosticCollection(diagnosticSource);
@@ -54,7 +53,7 @@ function diagnosticsForTableText(
   return findTableIssues(tableText).map((issue) => {
     const start = document.positionAt(baseOffset + issue.start);
     const end = document.positionAt(baseOffset + issue.end);
-    return createDiagnostic(start, end, issue.message);
+    return createDiagnostic(start, end, issue);
   });
 }
 
@@ -76,7 +75,7 @@ function diagnosticsForStringArrayRows(
       createDiagnostic(
         document.positionAt(startOffset),
         document.positionAt(endOffset),
-        issue.message
+        issue
       )
     ];
   });
@@ -125,14 +124,18 @@ function mapJoinedOffsetToSourceOffset(offset: number, rowOffsets: ArrayRowOffse
   return null;
 }
 
-function createDiagnostic(start: vscode.Position, end: vscode.Position, message: string): vscode.Diagnostic {
+function createDiagnostic(
+  start: vscode.Position,
+  end: vscode.Position,
+  { kind, message }: Pick<TableIssue, "kind" | "message">
+): vscode.Diagnostic {
   const diagnostic = new vscode.Diagnostic(
     new vscode.Range(start, end),
     message,
     vscode.DiagnosticSeverity.Warning
   );
   diagnostic.source = diagnosticSource;
-  diagnostic.code = diagnosticCode;
+  diagnostic.code = kind;
   return diagnostic;
 }
 

@@ -48,3 +48,10 @@ Scenario | "b" | 'c'
 
 // leading comment before header
 // ^ comment.line.double-slash.tabletest
+  // @known-issue: reason
+//   ^^^^^^^^^^^^ storage.type.class.known-issue.tabletest
+//               ^ comment.line.double-slash.tabletest
+//               ^ - storage.type.class.known-issue.tabletest
+1 | 2
+// @known-issues
+// ^ - storage.type.class.known-issue.tabletest

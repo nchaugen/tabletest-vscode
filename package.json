@@ -94,6 +94,18 @@
         ]
       }
     ],
+    "colors": [
+      {
+        "id": "tabletest.knownIssueRow",
+        "description": "Line under a TableTest row that is marked as a known issue",
+        "defaults": {
+          "dark": "editorWarning.foreground",
+          "light": "editorWarning.foreground",
+          "highContrast": "editorWarning.foreground",
+          "highContrastLight": "editorWarning.foreground"
+        }
+      }
+    ],
     "semanticTokenTypes": [
       {
         "id": "tableHeader",

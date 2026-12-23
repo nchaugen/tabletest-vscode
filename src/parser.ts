@@ -1,3 +1,5 @@
+import { findKnownIssueMarkers } from "./knownIssueMarkers";
+
 export function formatTableString(tableText: string, baseIndent: string = "", tabSize: number = 4): string {
   const eol = tableText.includes("\r\n") ? "\r\n" : "\n";
   // Normalize CRLF -> LF for processing; original line endings are restored on output
@@ -91,6 +93,7 @@ export type CellSpan = {
 };
 
 export type TableIssue = {
+  kind: TableIssueKind;
   start: number;
   end: number;
   message: string;
@@ -99,7 +102,8 @@ export type TableIssue = {
 type TableIssueKind =
   | "invalidCollectionSyntax"
   | "invalidUnquotedValue"
-  | "invalidUnquotedMapKey";
+  | "invalidUnquotedMapKey"
+  | "misplacedKnownIssue";
 
 type ValidationRole = "cellValue" | "collectionItem" | "mapKey";
 
@@ -113,6 +117,8 @@ const invalidUnquotedValueMessage =
   "Invalid unquoted value in table cell; quote values that would be parsed as collections or contain '|'.";
 const invalidUnquotedMapKeyMessage =
   "Invalid unquoted map key in table cell; quote keys containing whitespace or reserved characters.";
+const misplacedKnownIssueMessage =
+  "A @known-issue marker must be on the line directly above a data row; formatting skipped.";
 
 function splitRow(line: string): string[] {
   return splitRowWithSpans(line).map((cell) => cell.text);
@@ -207,7 +213,14 @@ export function findTableIssues(tableText: string): TableIssue[] {
     offset += line.length + 1;
   }
 
-  const issues: TableIssue[] = [];
+  const issues: TableIssue[] = findKnownIssueMarkers(lines)
+    .filter((marker) => marker.rowLine === null)
+    .map((marker) => ({
+      kind: "misplacedKnownIssue",
+      start: (lineOffsets[marker.line] ?? 0) + marker.wordStart,
+      end: (lineOffsets[marker.line] ?? 0) + marker.wordEnd,
+      message: messageForIssueKind("misplacedKnownIssue")
+    }));
   lines.forEach((line, lineIndex) => {
     if (isBlankLine(line) || isCommentLine(line)) return;
 
@@ -225,6 +238,7 @@ export function findTableIssues(tableText: string): TableIssue[] {
       const endInLine = Math.max(startInLine + 1, cell.end - trailingWhitespace);
 
       issues.push({
+        kind: validation.issueKind,
         start: (lineOffsets[lineIndex] ?? 0) + startInLine,
         end: (lineOffsets[lineIndex] ?? 0) + endInLine,
         message: messageForIssueKind(validation.issueKind)
@@ -482,6 +496,8 @@ function messageForIssueKind(issueKind: TableIssueKind): string {
       return invalidUnquotedMapKeyMessage;
     case "invalidCollectionSyntax":
       return invalidCollectionSyntaxMessage;
+    case "misplacedKnownIssue":
+      return misplacedKnownIssueMessage;
   }
 }
 

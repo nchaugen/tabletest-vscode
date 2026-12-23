@@ -293,11 +293,21 @@
     },
     "tableComment": {
       "patterns": [
+        {
+          "name": "comment.line.double-slash.tabletest",
+          "match": "//\\s*(@known-issue)(?=[:\\s]|$).*$",
+          "captures": { "1": { "name": "storage.type.class.known-issue.tabletest" } }
+        },
         { "name": "comment.line.double-slash.tabletest", "match": "//.*$" }
       ]
     },
     "tableCommentInArray": {
       "patterns": [
+        {
+          "name": "comment.line.double-slash.tabletest",
+          "match": "//\\s*(@known-issue)(?=[:\\s]|\\\").*(?=(?<!\\\\)\\\")",
+          "captures": { "1": { "name": "storage.type.class.known-issue.tabletest" } }
+        },
         { "name": "comment.line.double-slash.tabletest", "match": "//.*(?=(?<!\\\\)\\\")" }
       ]
     },

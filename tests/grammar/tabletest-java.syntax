@@ -230,3 +230,32 @@ class StringArrayEscapedContent {
   void testStringArrayEscapedContent() {}
 //^ - string.unquoted.tabletest
 }
+
+class KnownIssue {
+  @TableTest("""
+    a | b
+    // @known-issue: reason
+//     ^^^^^^^^^^^^ comment.line.double-slash.tabletest storage.type.class.known-issue.tabletest
+//                 ^ - storage.type.class.known-issue.tabletest
+    1 | 2
+//  ^ string.unquoted.tabletest
+    // @known-issues
+//     ^ - storage.type.class.known-issue.tabletest
+    3 | 4
+    """)
+  void known() {}
+}
+
+class KnownIssueInArray {
+  @TableTest({
+    "a | b",
+    "// @known-issue",
+//      ^^^^^^^^^^^^ comment.line.double-slash.tabletest storage.type.class.known-issue.tabletest
+    "1 | 2",
+    "// @known-issue: reason",
+//      ^^^^^^^^^^^^ comment.line.double-slash.tabletest storage.type.class.known-issue.tabletest
+//                    ^ - storage.type.class.known-issue.tabletest
+    "3 | 4"
+  })
+  void known() {}
+}

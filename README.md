@@ -20,6 +20,7 @@ This style keeps test data clear, maintainable, and easy to extend.
 - Rich syntax highlighting for TableTest tables:
   - Header cells, including distinct styling for expected-value columns ending with `?`
   - `//` table comments
+  - Known-issue markers (`// @known-issue: reason`), with a dashed line under the row that is marked
   - Map keys (quoted or unquoted)
   - Nested list/set/map structures
 - Table auto-formatting with aligned `|` columns
@@ -30,6 +31,7 @@ This style keeps test data clear, maintainable, and easy to extend.
   - trailing-comma empty elements (for example `[a, b,]`)
   - map entries without values (for example `[key:]`)
   - map values with extra top-level colons (for example `[a: b:c:d]`)
+- Warning for a known-issue marker that is not directly above a data row
 - Automatic language injection for `@TableTest` in Java and Kotlin, plus fully-qualified Java `@org.tabletest.junit.TableTest(...)`
 
 ## Supported contexts

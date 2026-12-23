@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A known-issue marker (`// @known-issue: reason`) and the row it marks are highlighted. Change the colour of the line under the row with `tabletest.knownIssueRow` in `workbench.colorCustomizations`.
+- A known-issue marker that is not directly above a data row gives a warning, and the formatter leaves such a table unchanged.
+
 ## [0.1.1] - 2026-07-18
 
 ### Fixed

@@ -131,3 +131,18 @@ class FullyQualifiedAnnotation {
     """)
   fun testFullyQualifiedAnnotation() {}
 }
+
+class KnownIssue {
+  @TableTest("""
+    a | b
+    // @known-issue: reason
+//     ^^^^^^^^^^^^ comment.line.double-slash.tabletest storage.type.class.known-issue.tabletest
+//                 ^ - storage.type.class.known-issue.tabletest
+    1 | 2
+//  ^ string.unquoted.tabletest
+    // @known-issues
+//     ^ - storage.type.class.known-issue.tabletest
+    3 | 4
+    """)
+  fun known() {}
+}
