@@ -86,7 +86,7 @@ Maven:
 <dependency>
   <groupId>org.tabletest</groupId>
   <artifactId>tabletest-junit</artifactId>
-  <version>1.0.0</version>
+  <version>1.3.0</version>
   <scope>test</scope>
 </dependency>
 ```
@@ -94,7 +94,7 @@ Maven:
 Gradle:
 
 ```groovy
-testImplementation "org.tabletest:tabletest-junit:1.0.0"
+testImplementation "org.tabletest:tabletest-junit:1.3.0"
 ```
 
 2. Create a test using `@TableTest` and write test data as a table in the annotation.
@@ -109,6 +109,7 @@ Cell values can be:
 - Unquoted text
 - Single-quoted or double-quoted strings
 - Line comments: `// comment`
+- A known issue, on the line above its row: `// @known-issue: reason` (needs `tabletest-junit` 1.3.0 or later)
 - Lists: `[a, b, c]`
 - Sets: `{a, b, c}`
 - Maps: `[k: v, "x": y, 'z': w]`
@@ -149,6 +150,7 @@ Typical annotation forms:
   - For Java, when this setting is not explicitly configured, TableTest reads `java.format.settings.url` profile values (`continuation_indentation_for_array_initializer` / `continuation_indentation`) and falls back to `2` levels if unavailable.
   - In browser-hosted VS Code, `java.format.settings.url` is not read; Java falls back to `2` levels unless this TableTest setting is explicitly configured.
   - Indent width follows VS Code formatting options (`tabSize` / `insertSpaces`) and respects EditorConfig-applied indentation.
+- `tabletest.knownIssueRow` in `workbench.colorCustomizations`: the colour of the line under a row that is marked as a known issue.
 
 ## Limitations
 
