@@ -531,14 +531,14 @@ suite("TableTest formatter integration", () => {
     const input = [
       "@TableTest({",
       "\"a|b\",",
-      "\"\\\"quoted\\\"|[key with spaces: value]\"",
+      "\"\\\"quoted\\\"|[key: 1, key: 2]\"",
       "})"
     ].join("\n");
 
     const document = await openDocument("java", input);
     const diagnostics = await waitForDiagnostics(document);
     assert.strictEqual(diagnostics.length, 1);
-    assert.strictEqual(document.getText(diagnostics[0].range), "[key with spaces: value]");
+    assert.strictEqual(document.getText(diagnostics[0].range), "[key: 1, key: 2]");
   });
 
   test("does not surface diagnostics for escaped quote collection values in Java string arrays", async () => {
@@ -569,8 +569,8 @@ suite("TableTest formatter integration", () => {
   test("surfaces multiple diagnostics in standalone table files and clears them after a fix", async () => {
     const input = [
       "Value|Length?",
-      "[: ]|0",
-      "[key with spaces: value]|1"
+      "[ ]|0",
+      "[key: 1, key: 2]|1"
     ].join("\n");
 
     const document = await openDocument("tabletest", input);
@@ -582,7 +582,7 @@ suite("TableTest formatter integration", () => {
       [
         "Value|Length?",
         "[:]|0",
-        "[\"key with spaces\": value]|1"
+        "[\"key\": 1, other: 2]|1"
       ].join("\n")
     );
 
@@ -593,7 +593,7 @@ suite("TableTest formatter integration", () => {
   test("clears diagnostics when a standalone table document closes", async () => {
     const input = [
       "Value|Length?",
-      "[key with spaces: value]|1"
+      "[key: 1, key: 2]|1"
     ].join("\n");
 
     const document = await openDocument("tabletest", input);
@@ -606,7 +606,7 @@ suite("TableTest formatter integration", () => {
     assert.strictEqual(clearedDiagnostics.length, 0);
   });
 
-  test("surfaces diagnostics for invalid map keys in Kotlin tables", async function () {
+  test("surfaces diagnostics for a repeated map key in Kotlin tables", async function () {
     if (!(await hasLanguage("kotlin"))) {
       if (shouldRequireKotlin()) {
         assert.fail("Kotlin language support is required but not available in the integration test host.");
@@ -619,7 +619,7 @@ suite("TableTest formatter integration", () => {
       "@TableTest(",
       "\"\"\"",
       "a|b",
-      "[key with spaces: value]|1",
+      "[key: 1, key: 2]|1",
       "\"\"\"",
       ")"
     ].join("\n");
@@ -627,6 +627,6 @@ suite("TableTest formatter integration", () => {
     const document = await openDocument("kotlin", input);
     const diagnostics = await waitForDiagnostics(document);
     assert.strictEqual(diagnostics.length, 1);
-    assert.strictEqual(document.getText(diagnostics[0].range), "[key with spaces: value]");
+    assert.strictEqual(document.getText(diagnostics[0].range), "[key: 1, key: 2]");
   });
 });
