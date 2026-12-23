@@ -1,7 +1,7 @@
 {
   "name": "tabletest",
   "displayName": "TableTest",
-  "description": "IDE support for readable TableTest data-driven tables in Java, Kotlin, and .table files.",
+  "description": "Highlight, check and format TableTest tables in Java, Kotlin and .table files. TableTest runs each row of a table as a JUnit test.",
   "icon": "tabletest_128x128.png",
   "version": "0.1.1",
   "publisher": "tabletest",

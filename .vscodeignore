@@ -1,6 +1,7 @@
 .github/**
 .idea/**
 .vscode/**
+images/**
 node_modules/**
 dist/web/test/**
 out-tests/**
