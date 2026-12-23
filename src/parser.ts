@@ -1,91 +1,39 @@
 import { findKnownIssueMarkers } from "./knownIssueMarkers";
+import { isBlankLine, isCommentLine, isRowLine, readRow, trimWhitespace } from "./rowSyntax";
+import type { RowCell, ValueFault } from "./rowSyntax";
 
 export function formatTableString(tableText: string, baseIndent: string = "", tabSize: number = 4): string {
-  const eol = tableText.includes("\r\n") ? "\r\n" : "\n";
-  // Normalize CRLF -> LF for processing; original line endings are restored on output
-  const text = tableText.replace(/\r\n?/g, "\n");
+  const lines = tableText.split("\n");
+  if (!lines.some(isRowLine) || findTableIssues(tableText).length > 0) return tableText;
 
-  const lines = text.split("\n");
-  const isBlankLine = (line: string): boolean => line.trim() === "";
-  const isCommentLine = (line: string): boolean => line.trimStart().startsWith("//");
+  const rows = lines.filter(isRowLine).map((line) => readRow(line).map((cell) => cell.formatted));
+  const formattedRows = alignCells(rows, tabSize, displayWidth(baseIndent, tabSize));
 
-  const dataLines = lines.filter((line) => !isBlankLine(line) && !isCommentLine(line));
-  if (dataLines.length === 0) return tableText;
-  const hasPipe = dataLines.some((line) => splitRow(line).length > 1);
-  if (!hasPipe) return tableText;
-
-  const issues = findTableIssues(text);
-  if (issues.length > 0) return tableText;
-
-  const leadingSpaces = dataLines.map((line) => {
-    const match = line.match(/^\s*/);
-    return match ? match[0].length : 0;
-  });
-  const minIndent = Math.min(...leadingSpaces);
-
-  const strippedLines = lines.map((line) => {
-    const leadingWhitespace = line.match(/^\s*/)?.[0].length ?? 0;
-    const stripCount = Math.min(minIndent, leadingWhitespace);
-    return line.slice(stripCount);
-  });
-
-  const lineInfos = strippedLines.map((line) => {
-    if (isBlankLine(line) || isCommentLine(line)) {
-      return { kind: "raw" as const, text: line, isComment: isCommentLine(line) };
-    }
-    const cells = splitRow(line).map((p) => formatCellValue(p));
-    return { kind: "data" as const, cells };
-  });
-
-  // Parse rows into cells
-  const rows = lineInfos.flatMap((info) => (info.kind === "data" ? [info.cells] : []));
-
-  const lineStartColumn = displayWidth(baseIndent, tabSize);
-  const { widths, starts } = calculateColumnLayout(rows, tabSize, lineStartColumn);
-
-  // Build padded lines
-  const formattedRows = rows.map((r) => {
-    const cells = [] as string[];
-    for (let i = 0; i < r.length; i++) {
-      const cell = r[i] ?? "";
-      const pad = Math.max((widths[i] ?? 0) - displayWidth(cell, tabSize, starts[i] ?? lineStartColumn), 0);
-      cells.push(cell + " ".repeat(pad));
-    }
-    return cells.join(" | ");
-  });
-
+  // Blank lines get no indentation, so that repeated formatting does not accumulate whitespace.
+  // The last one does: it holds the closing triple quote, which aligns with the table.
   let rowIndex = 0;
-  const trimTrailingWhitespace = (value: string): string => value.replace(/[ \t]+$/g, "");
-  const normaliseCommentIndent = (value: string): string => trimTrailingWhitespace(value.trimStart());
-  const outLines = lineInfos.map((info) => {
-    if (info.kind === "raw") {
-      if (!info.isComment) {
-        return info.text;
-      }
-      return normaliseCommentIndent(info.text);
-    }
-    const formatted = formattedRows[rowIndex];
-    rowIndex += 1;
-    return trimTrailingWhitespace(formatted);
-  });
-
-  const hasTrailingBlankLine = lines.length > 0 && lines[lines.length - 1]?.trim() === "";
-
-  // Reapply base indentation only to non-blank lines so repeated formatting
-  // does not accumulate whitespace on blank separator lines.
-  // Keep trailing indentation before a closing triple quote aligned with the table.
-  return outLines
+  return lines
     .map((line, index) => {
-      if (line.trim() === "") {
-        const isTrailingAlignmentLine = hasTrailingBlankLine && index === outLines.length - 1 && baseIndent !== "";
-        return isTrailingAlignmentLine ? baseIndent : "";
-      }
-      return baseIndent + line;
+      const isLast = index === lines.length - 1;
+      const ending = !isLast && line.endsWith("\r") ? "\r" : "";
+      if (isBlankLine(line)) return (isLast ? baseIndent : "") + ending;
+      if (isCommentLine(line)) return baseIndent + trimWhitespace(line) + ending;
+      return baseIndent + (formattedRows[rowIndex++] ?? "") + ending;
     })
-    .join(eol);
+    .join("\n");
 }
 
-type QuoteChar = "'" | "\"";
+function alignCells(rows: string[][], tabSize: number, lineStartColumn: number): string[] {
+  const { widths, starts } = calculateColumnLayout(rows, tabSize, lineStartColumn);
+  return rows.map((row) => {
+    const cells = row.map((cell, column) => {
+      const width = displayWidth(cell, tabSize, starts[column] ?? lineStartColumn);
+      return cell + " ".repeat(Math.max((widths[column] ?? 0) - width, 0));
+    });
+    return cells.slice(0, -1).concat(row[row.length - 1] ?? "").join(" | ").replace(/ +$/, "");
+  });
+}
+
 export type CellSpan = {
   text: string;
   start: number;
@@ -99,469 +47,94 @@ export type TableIssue = {
   message: string;
 };
 
-type TableIssueKind =
-  | "invalidCollectionSyntax"
-  | "invalidUnquotedValue"
-  | "invalidUnquotedMapKey"
-  | "misplacedKnownIssue";
+type TableIssueKind = ValueFault | "blankHeader" | "wrongCellCount" | "misplacedKnownIssue";
 
-type ValidationRole = "cellValue" | "collectionItem" | "mapKey";
-
-type ValidationResult = {
-  formatted: string | null;
-  issueKind: TableIssueKind | null;
+const issueMessages: Record<TableIssueKind, string> = {
+  invalidCollectionSyntax: "Invalid collection syntax in table cell; formatting skipped.",
+  textAfterQuotedValue: "Text after the closing quote in table cell; formatting skipped.",
+  duplicateMapKey: "A map in this table cell has the same key twice; formatting skipped.",
+  blankHeader: "Each column needs a header; formatting skipped.",
+  wrongCellCount: "This row and the header row have a different number of cells; formatting skipped.",
+  misplacedKnownIssue:
+    "A @known-issue marker must be on the line directly above a data row; formatting skipped."
 };
 
-const invalidCollectionSyntaxMessage = "Invalid collection syntax in table cell; formatting skipped.";
-const invalidUnquotedValueMessage =
-  "Invalid unquoted value in table cell; quote values that would be parsed as collections or contain '|'.";
-const invalidUnquotedMapKeyMessage =
-  "Invalid unquoted map key in table cell; quote keys containing whitespace or reserved characters.";
-const misplacedKnownIssueMessage =
-  "A @known-issue marker must be on the line directly above a data row; formatting skipped.";
-
-function splitRow(line: string): string[] {
-  return splitRowWithSpans(line).map((cell) => cell.text);
-}
-
 export function splitRowWithSpans(line: string): CellSpan[] {
-  const cells: CellSpan[] = [];
-  let current = "";
-  let cellStart = 0;
-  let inQuotedCell: QuoteChar | null = null;
-  let escaped = false;
-
-  for (let i = 0; i < line.length; i += 1) {
-    const char = line[i] ?? "";
-    if (inQuotedCell) {
-      current += char;
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (char === "\\") {
-        escaped = true;
-        continue;
-      }
-      if (char === inQuotedCell) {
-        inQuotedCell = null;
-      }
-      continue;
-    }
-
-    if ((char === "'" || char === "\"") && canStartQuotedSegment(line, i) && hasClosingQuoteAhead(line, i, char)) {
-      inQuotedCell = char;
-      current += char;
-      continue;
-    }
-
-    if (char === "|") {
-      cells.push({ text: current, start: cellStart, end: i });
-      current = "";
-      cellStart = i + 1;
-      continue;
-    }
-
-    current += char;
-  }
-
-  cells.push({ text: current, start: cellStart, end: line.length });
-  return cells;
-}
-
-function canStartQuotedSegment(line: string, index: number): boolean {
-  for (let i = index - 1; i >= 0; i -= 1) {
-    const char = line[i] ?? "";
-    if (char === " " || char === "\t") continue;
-    return char === "|" || char === "[" || char === "{" || char === "(" || char === "," || char === ":";
-  }
-  return true;
-}
-
-function hasClosingQuoteAhead(line: string, index: number, quote: QuoteChar): boolean {
-  let escaped = false;
-  for (let i = index + 1; i < line.length; i += 1) {
-    const char = line[i] ?? "";
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (char === "\\") {
-      escaped = true;
-      continue;
-    }
-    if (char === quote) {
-      return true;
-    }
-  }
-  return false;
+  return readRow(line).map(({ start, end }) => ({ text: line.slice(start, end), start, end }));
 }
 
 export function findTableIssues(tableText: string): TableIssue[] {
   const lines = tableText.split("\n");
-  const isBlankLine = (line: string): boolean => line.trim() === "";
-  const isCommentLine = (line: string): boolean => line.trimStart().startsWith("//");
-  const dataLines = lines.filter((line) => !isBlankLine(line) && !isCommentLine(line));
-  if (dataLines.length === 0) return [];
-  const hasPipe = dataLines.some((line) => splitRow(line).length > 1);
-  if (!hasPipe) return [];
+  const lineOffsets = offsetsOf(lines);
+  const issueAt = (kind: TableIssueKind, line: number, start: number, end: number): TableIssue => ({
+    kind,
+    start: (lineOffsets[line] ?? 0) + start,
+    end: (lineOffsets[line] ?? 0) + end,
+    message: issueMessages[kind]
+  });
 
-  const lineOffsets: number[] = [];
-  let offset = 0;
-  for (const line of lines) {
-    lineOffsets.push(offset);
-    offset += line.length + 1;
-  }
-
-  const issues: TableIssue[] = findKnownIssueMarkers(lines)
+  const misplacedMarkers = findKnownIssueMarkers(lines)
     .filter((marker) => marker.rowLine === null)
-    .map((marker) => ({
-      kind: "misplacedKnownIssue",
-      start: (lineOffsets[marker.line] ?? 0) + marker.wordStart,
-      end: (lineOffsets[marker.line] ?? 0) + marker.wordEnd,
-      message: messageForIssueKind("misplacedKnownIssue")
-    }));
-  lines.forEach((line, lineIndex) => {
-    if (isBlankLine(line) || isCommentLine(line)) return;
+    .map((marker) => issueAt("misplacedKnownIssue", marker.line, marker.wordStart, marker.wordEnd));
 
-    const cells = splitRowWithSpans(line);
-    cells.forEach((cell) => {
-      const trimmed = cell.text.trim();
-      if (trimmed === "") return;
+  const [header, ...dataRows] = lines
+    .map((text, line): TableRow => ({ line, text, cells: isRowLine(text) ? readRow(text) : [] }))
+    .filter((row) => row.cells.length > 0);
+  if (header === undefined) return misplacedMarkers;
 
-      const validation = validateAndFormatValue(trimmed, "cellValue");
-      if (validation.issueKind === null) return;
+  const rowIssues = [
+    ...faultyCells(header),
+    ...blankHeaders(header),
+    ...dataRows.flatMap((row) => [...faultyCells(row), ...wrongCellCount(row, header)])
+  ].map(({ kind, line, start, end }) => issueAt(kind, line, start, end));
 
-      const leadingWhitespace = cell.text.length - cell.text.trimStart().length;
-      const trailingWhitespace = cell.text.length - cell.text.trimEnd().length;
-      const startInLine = cell.start + leadingWhitespace;
-      const endInLine = Math.max(startInLine + 1, cell.end - trailingWhitespace);
-
-      issues.push({
-        kind: validation.issueKind,
-        start: (lineOffsets[lineIndex] ?? 0) + startInLine,
-        end: (lineOffsets[lineIndex] ?? 0) + endInLine,
-        message: messageForIssueKind(validation.issueKind)
-      });
-    });
-  });
-
-  return issues;
+  return [...misplacedMarkers, ...rowIssues];
 }
 
-function formatCellValue(value: string): string {
-  const trimmed = value.trim();
-  if (trimmed === "") return "";
-  const validation = validateAndFormatValue(trimmed, "cellValue");
-  return validation.formatted ?? trimmed;
-}
+type TableRow = { line: number; text: string; cells: RowCell[] };
 
-function validateAndFormatCollection(value: string): ValidationResult {
-  if (value.length < 2) return invalidValidation("invalidCollectionSyntax");
-  const first = value[0];
-  const last = value[value.length - 1];
-  if (first === "[" && last === "]") {
-    return validateAndFormatBracketedCollection(value, "[", "]");
-  }
-  if (first === "{" && last === "}") {
-    return validateAndFormatBracketedCollection(value, "{", "}");
-  }
-  return invalidValidation("invalidCollectionSyntax");
-}
+type RowIssue = { kind: TableIssueKind; line: number; start: number; end: number };
 
-function validateAndFormatBracketedCollection(
-  value: string,
-  open: "[" | "{",
-  close: "]" | "}"
-): ValidationResult {
-  const inner = value.slice(1, -1);
-  const trimmedInner = inner.trim();
-  if (open === "[" && inner === ":") {
-    return validValidation("[:]");
-  }
-  if (trimmedInner === "") {
-    return validValidation(`${open}${close}`);
-  }
-  const parts = splitTopLevel(inner, ",");
-  if (!parts) return invalidValidation("invalidCollectionSyntax");
-  const items = parts.map((part) => part.trim());
-
-  const mapSplits = items.map((item) => splitTopLevel(item, ":"));
-  const hasMapEntry = mapSplits.some((split) => split !== null && split.length === 2);
-
-  if (!hasMapEntry) {
-    if (items.some(hasAmbiguousBareColonValue)) return invalidValidation("invalidCollectionSyntax");
-    if (items.some((item) => item === "")) return invalidValidation("invalidCollectionSyntax");
-
-    const formattedItems: string[] = [];
-    for (const item of items) {
-      const validation = validateAndFormatValue(item, "collectionItem");
-      if (validation.issueKind !== null || validation.formatted === null) {
-        return invalidValidation(validation.issueKind ?? "invalidCollectionSyntax");
-      }
-      formattedItems.push(validation.formatted);
-    }
-    return validValidation(`${open}${formattedItems.join(", ")}${close}`);
-  }
-
-  if (mapSplits.some((split) => split === null || split.length !== 2)) {
-    return invalidValidation("invalidCollectionSyntax");
-  }
-
-  const formattedEntries = mapSplits.map((split): ValidationResult => {
-    const key = split?.[0]?.trim() ?? "";
-    const valuePart = split?.[1]?.trim() ?? "";
-    if (key === "" || valuePart === "") return invalidValidation("invalidCollectionSyntax");
-
-    const formattedKey = validateAndFormatValue(key, "mapKey");
-    if (formattedKey.issueKind !== null || formattedKey.formatted === null) {
-      return invalidValidation(formattedKey.issueKind ?? "invalidUnquotedMapKey");
-    }
-
-    const formattedValue = validateAndFormatValue(valuePart, "collectionItem");
-    if (formattedValue.issueKind !== null || formattedValue.formatted === null || formattedValue.formatted === "") {
-      return invalidValidation(formattedValue.issueKind ?? "invalidCollectionSyntax");
-    }
-
-    return validValidation(`${formattedKey.formatted}: ${formattedValue.formatted}`);
-  });
-
-  const firstInvalidEntry = formattedEntries.find((entry) => entry.issueKind !== null);
-  if (firstInvalidEntry) {
-    return invalidValidation(firstInvalidEntry.issueKind ?? "invalidCollectionSyntax");
-  }
-
-  return validValidation(
-    `${open}${formattedEntries
-      .map((entry) => entry.formatted)
-      .filter((entry): entry is string => entry !== null)
-      .join(", ")}${close}`
+function faultyCells({ line, text, cells }: TableRow): RowIssue[] {
+  return cells.flatMap(({ start, end, fault }) =>
+    fault === null ? [] : [{ kind: fault, line, ...withoutOuterWhitespace(text, start, end) }]
   );
 }
 
-function validateAndFormatValue(value: string, role: ValidationRole): ValidationResult {
-  const trimmed = value.trim();
-  if (trimmed === "") {
-    return role === "cellValue" ? validValidation("") : invalidValidation("invalidCollectionSyntax");
-  }
-  if (isQuotedString(trimmed)) {
-    return validValidation(trimmed);
-  }
-  if (role === "mapKey") {
-    return isValidUnquotedMapKey(trimmed)
-      ? validValidation(trimmed)
-      : invalidValidation("invalidUnquotedMapKey");
-  }
-  if (looksLikeBrokenQuotedString(trimmed)) {
-    return invalidValidation("invalidUnquotedValue");
-  }
-
-  const collectionValidation = validateAndFormatCollection(trimmed);
-  if (collectionValidation.formatted !== null) {
-    return collectionValidation;
-  }
-  if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-    return invalidValidation(collectionValidation.issueKind ?? "invalidCollectionSyntax");
-  }
-
-  return isValidUnquotedValue(trimmed, role)
-    ? validValidation(trimmed)
-    : invalidValidation("invalidUnquotedValue");
+/** A blank header has no text to mark, so the issue is on the pipe beside it too. */
+function blankHeaders({ line, text, cells }: TableRow): RowIssue[] {
+  return cells
+    .filter((cell) => cell.formatted === "")
+    .map(({ start, end }) => ({
+      kind: "blankHeader",
+      line,
+      start: Math.max(start - 1, 0),
+      end: Math.min(end + 1, text.length)
+    }));
 }
 
-function isQuotedString(value: string): boolean {
-  if (value.length < 2) return false;
-  const first = value[0];
-  const last = value[value.length - 1];
-  if ((first !== "'" && first !== "\"") || last !== first) return false;
-
-  let escaped = false;
-  for (let i = 1; i < value.length - 1; i += 1) {
-    const char = value[i] ?? "";
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (char === "\\") {
-      escaped = true;
-      continue;
-    }
-    if (char === first) {
-      return false;
-    }
-  }
-
-  return !escaped;
+/** A row with a faulty cell may divide in the wrong places, so its cells do not count. */
+function wrongCellCount({ line, text, cells }: TableRow, header: TableRow): RowIssue[] {
+  const hasFault = [...cells, ...header.cells].some((cell) => cell.fault !== null);
+  return hasFault || cells.length === header.cells.length
+    ? []
+    : [{ kind: "wrongCellCount", line, ...withoutOuterWhitespace(text, 0, text.length) }];
 }
 
-function isValidUnquotedValue(value: string, role: Exclude<ValidationRole, "mapKey">): boolean {
-  if (role === "cellValue") {
-    return !/[|]/.test(value);
-  }
-
-  return !/[,|]/.test(value) && !hasAmbiguousBareColonValue(value);
+function withoutOuterWhitespace(line: string, start: number, end: number): { start: number; end: number } {
+  const text = line.slice(start, end);
+  const value = trimWhitespace(text);
+  const valueStart = start + text.indexOf(value);
+  return { start: valueStart, end: valueStart + value.length };
 }
 
-function isValidUnquotedMapKey(value: string): boolean {
-  return value.trim() === value && !/[\s,:|[\]{}'"]/.test(value);
-}
-
-function looksLikeBrokenQuotedString(value: string): boolean {
-  if (value.length < 2) return false;
-  const first = value[0];
-  const last = value[value.length - 1];
-  return (first === "'" || first === "\"") && last === first && !isQuotedString(value);
-}
-
-function hasAmbiguousBareColonValue(value: string): boolean {
-  const openerToCloser = { "[": "]", "{": "}", "(": ")" } as const;
-  const closers = new Set(Object.values(openerToCloser));
-  const isOpener = (candidate: string): candidate is "[" | "{" | "(" =>
-    Object.prototype.hasOwnProperty.call(openerToCloser, candidate);
-  const isCloser = (candidate: string): candidate is "]" | "}" | ")" => closers.has(candidate as "]" | "}" | ")");
-
-  const hasWhitespace = (candidate: string): boolean => candidate === " " || candidate === "\t";
-
-  const stack: string[] = [];
-  let quote: QuoteChar | null = null;
-  let escaped = false;
-
-  for (let index = 0; index < value.length; index += 1) {
-    const char = value[index] ?? "";
-
-    if (quote) {
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (char === "\\") {
-        escaped = true;
-        continue;
-      }
-      if (char === quote) {
-        quote = null;
-      }
-      continue;
-    }
-
-    if (char === "'" || char === "\"") {
-      quote = char;
-      continue;
-    }
-
-    if (isOpener(char)) {
-      stack.push(openerToCloser[char]);
-      continue;
-    }
-
-    if (isCloser(char)) {
-      const expected = stack[stack.length - 1];
-      if (expected === char) {
-        stack.pop();
-      }
-      continue;
-    }
-
-    if (char === ":" && stack.length === 0) {
-      const previous = value[index - 1] ?? "";
-      const next = value[index + 1] ?? "";
-      if (hasWhitespace(previous) || hasWhitespace(next)) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
-
-function validValidation(formatted: string): ValidationResult {
-  return {
-    formatted,
-    issueKind: null
-  };
-}
-
-function invalidValidation(issueKind: TableIssueKind): ValidationResult {
-  return {
-    formatted: null,
-    issueKind
-  };
-}
-
-function messageForIssueKind(issueKind: TableIssueKind): string {
-  switch (issueKind) {
-    case "invalidUnquotedValue":
-      return invalidUnquotedValueMessage;
-    case "invalidUnquotedMapKey":
-      return invalidUnquotedMapKeyMessage;
-    case "invalidCollectionSyntax":
-      return invalidCollectionSyntaxMessage;
-    case "misplacedKnownIssue":
-      return misplacedKnownIssueMessage;
-  }
-}
-
-function splitTopLevel(text: string, separator: "," | ":"): string[] | null {
-  const parts: string[] = [];
-  let current = "";
-  const stack: string[] = [];
-  let quote: QuoteChar | null = null;
-  let escaped = false;
-
-  const openerToCloser = { "[": "]", "{": "}", "(": ")" } as const;
-  const closers = new Set(Object.values(openerToCloser));
-  const isOpener = (value: string): value is "[" | "{" | "(" => Object.prototype.hasOwnProperty.call(openerToCloser, value);
-  const isCloser = (value: string): value is "]" | "}" | ")" => closers.has(value as "]" | "}" | ")");
-
-  for (let i = 0; i < text.length; i += 1) {
-    const char = text[i] ?? "";
-    if (quote) {
-      current += char;
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (char === "\\") {
-        escaped = true;
-        continue;
-      }
-      if (char === quote) {
-        quote = null;
-      }
-      continue;
-    }
-
-    if (char === "'" || char === "\"") {
-      quote = char;
-      current += char;
-      continue;
-    }
-
-    if (isOpener(char)) {
-      stack.push(openerToCloser[char]);
-      current += char;
-      continue;
-    }
-
-    if (isCloser(char)) {
-      const expected = stack.pop();
-      if (expected !== char) return null;
-      current += char;
-      continue;
-    }
-
-    if (char === separator && stack.length === 0) {
-      parts.push(current);
-      current = "";
-      continue;
-    }
-
-    current += char;
-  }
-
-  if (quote || stack.length > 0) return null;
-  parts.push(current);
-  return parts;
+function offsetsOf(lines: string[]): number[] {
+  let offset = 0;
+  return lines.map((line) => {
+    const start = offset;
+    offset += line.length + 1;
+    return start;
+  });
 }
 
 type ColumnLayout = {
@@ -644,18 +217,8 @@ function displayWidthForGrapheme(grapheme: string): number {
     .map((char) => char.codePointAt(0))
     .filter((codePoint): codePoint is number => codePoint !== undefined);
 
-  if (codePoints.length === 0) return 0;
-  if (isEmojiGrapheme(grapheme, codePoints)) {
-    return 2;
-  }
-
-  let width = 0;
-  for (const codePoint of codePoints) {
-    if (isInvisibleCodePoint(codePoint)) continue;
-    width += isFullWidthCodePoint(codePoint) ? 2 : 1;
-  }
-
-  return width;
+  if (isEmojiGrapheme(grapheme, codePoints) || codePoints.some(isFullWidthCodePoint)) return 2;
+  return codePoints.every(isInvisibleCodePoint) ? 0 : 1;
 }
 
 function tabAdvance(column: number, tabSize: number): number {
@@ -701,47 +264,19 @@ function hasEmojiVariationSelector(codePoints: number[]): boolean {
   return codePoints.includes(0xfe0f);
 }
 
+const invisible = /^[\p{Control}\p{Format}\p{Nonspacing_Mark}\p{Enclosing_Mark}]$/u;
+
 function isInvisibleCodePoint(codePoint: number): boolean {
-  return (
-    isControlCodePoint(codePoint) ||
-    isZeroWidth(codePoint) ||
-    isEmojiModifier(codePoint) ||
-    isTagCodePoint(codePoint)
-  );
+  return invisible.test(String.fromCodePoint(codePoint)) || isJoiningHangulLetter(codePoint);
 }
 
-function isControlCodePoint(codePoint: number): boolean {
-  return (
-    ((codePoint >= 0x0000 && codePoint <= 0x001f) && codePoint !== 0x0009) ||
-    (codePoint >= 0x007f && codePoint <= 0x009f)
-  );
-}
-
-function isZeroWidth(codePoint: number): boolean {
-  return (
-    isCombiningMark(codePoint) ||
-    codePoint === 0x200b || // zero width space
-    codePoint === 0x200c || // zero width non-joiner
-    codePoint === 0x200d || // zero width joiner
-    (codePoint >= 0xfe00 && codePoint <= 0xfe0f) || // variation selectors
-    (codePoint >= 0xe0100 && codePoint <= 0xe01ef) // variation selectors supplement
-  );
-}
-
-const nonSpacingMark = /\p{Nonspacing_Mark}/u;
-const enclosingMark = /\p{Enclosing_Mark}/u;
-
-function isCombiningMark(codePoint: number): boolean {
-  const value = String.fromCodePoint(codePoint);
-  return nonSpacingMark.test(value) || enclosingMark.test(value);
+/** A vowel or a final consonant that joins the syllable before it. */
+function isJoiningHangulLetter(codePoint: number): boolean {
+  return (codePoint >= 0x1160 && codePoint <= 0x11ff) || (codePoint >= 0xd7b0 && codePoint <= 0xd7fb);
 }
 
 function isEmojiModifier(codePoint: number): boolean {
   return codePoint >= 0x1f3fb && codePoint <= 0x1f3ff;
-}
-
-function isTagCodePoint(codePoint: number): boolean {
-  return codePoint >= 0xe0020 && codePoint <= 0xe007f;
 }
 
 function isRegionalIndicator(codePoint: number): boolean {
@@ -773,8 +308,8 @@ function isFullWidthCodePoint(codePoint: number): boolean {
       (codePoint >= 0xfe30 && codePoint <= 0xfe6f) ||
       (codePoint >= 0xff00 && codePoint <= 0xff60) ||
       (codePoint >= 0xffe0 && codePoint <= 0xffe6) ||
-      (codePoint >= 0x1f300 && codePoint <= 0x1f64f) ||
-      (codePoint >= 0x1f900 && codePoint <= 0x1f9ff) ||
+      (codePoint >= 0x16fe0 && codePoint <= 0x18dff) || // Tangut, Khitan and Nushu
+      (codePoint >= 0x1aff0 && codePoint <= 0x1b2ff) || // the supplements of kana
       (codePoint >= 0x20000 && codePoint <= 0x3fffd))
   );
 }
@@ -822,6 +357,8 @@ type Range = {
   start: number;
   end: number;
 };
+
+type QuoteChar = "'" | "\"";
 
 const tripleQuote = "\"\"\"";
 export type AnnotationHostLanguage = "java" | "kotlin";

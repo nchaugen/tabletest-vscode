@@ -65,60 +65,36 @@ const cases: FormatCase[] = [
     `)
   },
   {
-    name: "ragged rows keep existing columns only",
-    input: table(`
-      a|b|c
-      1|2
-      longer|x|y
-    `),
-    expected: table(`
-      a<s><s><s><s><s> | b | c
-      1<s><s><s><s><s> | 2
-      longer | x | y
-    `)
-  },
-  {
     name: "empty middle cells are preserved",
     input: table(`
-      a||c
+      a|b|c
       1||3
     `),
     expected: table(`
-      a |  | c
-      1 |  | 3
+      a | b | c
+      1 |   | 3
     `)
   },
   {
     name: "leading empty cells are preserved",
     input: table(`
-      |a|b
+      a|b|c
       |1|2
     `),
     expected: table(`
-      <s>| a | b
-      <s>| 1 | 2
+      a | b | c
+      <s> | 1 | 2
     `)
   },
   {
     name: "trailing empty cells are preserved",
     input: table(`
-      a|b|
+      a|b|c
       1|2|
     `),
     expected: table(`
-      a | b |
+      a | b | c
       1 | 2 |
-    `)
-  },
-  {
-    name: "non-table text without pipes is unchanged",
-    input: table(`
-      <s><s>just text<s>
-      <s><s>more text<s><s>
-    `),
-    expected: table(`
-      <s><s>just text<s>
-      <s><s>more text<s><s>
     `)
   },
   {
@@ -306,28 +282,6 @@ const cases: FormatCase[] = [
     expected: table(`
       Map        | Size?
       key: value | 1
-    `)
-  },
-  {
-    name: "unquoted map keys containing spaces keep table unchanged",
-    input: table(`
-      Map|Size?
-      [key with spaces: value]|1
-    `),
-    expected: table(`
-      Map|Size?
-      [key with spaces: value]|1
-    `)
-  },
-  {
-    name: "empty maps with inner whitespace keep table unchanged",
-    input: table(`
-      Map|Size?
-      [: ]|0
-    `),
-    expected: table(`
-      Map|Size?
-      [: ]|0
     `)
   },
   {

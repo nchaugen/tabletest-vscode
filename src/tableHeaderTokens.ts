@@ -1,3 +1,4 @@
+import { isRowLine } from "./rowSyntax";
 import {
   extractAnnotationTables,
   splitRowWithSpans
@@ -59,7 +60,7 @@ function headerTokenSpansForTableText(tableText: string, baseOffset: number): He
 }
 
 function headerTokenSpansForStringArray(rows: ExtractedTableStringArrayRow[]): HeaderTokenSpan[] {
-  const headerRow = rows.find((row) => isHeaderCandidate(row.decodedContent));
+  const headerRow = rows.find((row) => isRowLine(row.decodedContent));
   if (!headerRow) {
     return [];
   }
@@ -94,17 +95,7 @@ export function linesWithOffsets(text: string): LineWithOffset[] {
 }
 
 function firstHeaderLine(lines: LineWithOffset[]): LineWithOffset | undefined {
-  return lines.find((line) => isHeaderCandidate(line.text));
-}
-
-function isHeaderCandidate(line: string): boolean {
-  if (line.trim() === "") {
-    return false;
-  }
-  if (line.trimStart().startsWith("//")) {
-    return false;
-  }
-  return splitRowWithSpans(line).length > 1;
+  return lines.find((line) => isRowLine(line.text));
 }
 
 function headerCellSpans(line: string): HeaderTokenSpan[] {

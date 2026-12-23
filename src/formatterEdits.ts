@@ -1,3 +1,4 @@
+import { isRowLine } from "./rowSyntax";
 import { displayWidth, extractAnnotationTables, findTableIssues, splitRowWithSpans } from "./parser";
 import type { AnnotationHostLanguage } from "./parser";
 import type { ExtractedTableTextBlock } from "./parser";
@@ -118,9 +119,7 @@ function formatStringArrayTable(
 
   const sourceRows = table.rows.map((row) => row.decodedContent);
   const sourceTable = sourceRows.join("\n");
-  const dataRows = sourceRows.filter((row) => row.trim() !== "" && !row.trimStart().startsWith("//"));
-  const hasPipe = dataRows.some((row) => splitRowWithSpans(row).length > 1);
-  if (!hasPipe || findTableIssues(sourceTable).length > 0) {
+  if (!sourceRows.some(isRowLine) || findTableIssues(sourceTable).length > 0) {
     return originalArray;
   }
 

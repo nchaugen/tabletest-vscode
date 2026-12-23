@@ -68,26 +68,6 @@ test("does not report unquoted scalar values containing colons", () => {
   assert.deepStrictEqual(issues, []);
 });
 
-test("reports unquoted map keys containing spaces", () => {
-  const table = [
-    "",
-    "Map|Size?",
-    "[key with spaces: value]|1",
-    ""
-  ].join("\n");
-
-  const issues = findTableIssues(table);
-  assert.strictEqual(issues.length, 1);
-
-  const issue = issues[0];
-  assert.ok(issue);
-  assert.strictEqual(table.slice(issue.start, issue.end), "[key with spaces: value]");
-  assert.strictEqual(
-    issue.message,
-    "Invalid unquoted map key in table cell; quote keys containing whitespace or reserved characters."
-  );
-});
-
 test("reports malformed collection cell range", () => {
   const table = [
     "",
@@ -102,23 +82,6 @@ test("reports malformed collection cell range", () => {
   const issue = issues[0];
   assert.ok(issue);
   assert.strictEqual(table.slice(issue.start, issue.end), "[1,2");
-  assert.strictEqual(issue.message, "Invalid collection syntax in table cell; formatting skipped.");
-});
-
-test("reports empty map syntax with inner whitespace as malformed collection", () => {
-  const table = [
-    "",
-    "Map|Size?",
-    "[: ]|0",
-    ""
-  ].join("\n");
-
-  const issues = findTableIssues(table);
-  assert.strictEqual(issues.length, 1);
-
-  const issue = issues[0];
-  assert.ok(issue);
-  assert.strictEqual(table.slice(issue.start, issue.end), "[: ]");
   assert.strictEqual(issue.message, "Invalid collection syntax in table cell; formatting skipped.");
 });
 
@@ -173,14 +136,27 @@ test("reports map value containing extra top-level colons as malformed collectio
   assert.strictEqual(issue.message, "Invalid collection syntax in table cell; formatting skipped.");
 });
 
-test("ignores non-table text without pipe separators", () => {
-  const table = [
-    "",
-    "[1,2",
-    "{x, y",
-    ""
-  ].join("\n");
+const reportedRanges = [
+  { name: "a faulty cell of a table with one column", table: "a\n[1,2", kind: "invalidCollectionSyntax", text: "[1,2" },
+  { name: "text after a closing quote", table: "a|b\n'x'y|2", kind: "textAfterQuotedValue", text: "'x'y" },
+  { name: "a repeated map key", table: "a|b\n[k: 1, 'k': 2]|2", kind: "duplicateMapKey", text: "[k: 1, 'k': 2]" },
+  { name: "a blank header between two pipes", table: "a| |c\n1|2|3", kind: "blankHeader", text: "| |" },
+  { name: "a blank header at the end", table: "a|\n1|2", kind: "blankHeader", text: "|" },
+  { name: "a row with too few cells", table: "a|b\n  1  ", kind: "wrongCellCount", text: "1" },
+  { name: "a row with too many cells", table: "a|b\n1|2|3", kind: "wrongCellCount", text: "1|2|3" }
+];
 
-  const issues = findTableIssues(table);
-  assert.deepStrictEqual(issues, []);
+for (const { name, table, kind, text } of reportedRanges) {
+  test(`reports ${name}`, () => {
+    const issues = findTableIssues(table);
+    assert.deepStrictEqual(
+      issues.map((issue) => ({ kind: issue.kind, text: table.slice(issue.start, issue.end) })),
+      [{ kind, text }]
+    );
+  });
+}
+
+test("does not count the cells of a row with a faulty cell", () => {
+  const issues = findTableIssues("a|b\n[x|y]|2");
+  assert.deepStrictEqual(issues.map((issue) => issue.kind), ["invalidCollectionSyntax"]);
 });

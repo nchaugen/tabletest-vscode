@@ -27,7 +27,8 @@ This style keeps test data clear, maintainable, and easy to extend.
 - Cell value normalisation for lists/sets/maps
 - Support for Java, Kotlin, and standalone `.table` files
 - Warnings for invalid table cell syntax, including:
-  - unquoted map keys that need quoting (for example `[key with spaces: value]`)
+  - a map with the same key twice, and text after a closing quote
+  - a blank header, and a row with another number of cells than the header row
   - trailing-comma empty elements (for example `[a, b,]`)
   - map entries without values (for example `[key:]`)
   - map values with extra top-level colons (for example `[a: b:c:d]`)
@@ -158,7 +159,7 @@ Typical annotation forms:
 - Kotlin array forms of `value` — the array literal (`value = ["...", "..."]`) and vararg rows (`@TableTest("...", "...")`) — are not recognised; use a triple-quoted string in Kotlin.
 - For implicit Java string-array formatting, the formatter normalises boundaries to `@TableTest({` ... `})`.
 - Implicit extraction is only used when there is exactly one positional argument; Java additionally requires that no named arguments are present.
-- Diagnostics currently focus on syntax problems inside recognisable table cells, including malformed list/set/map values and unquoted map keys that require quoting.
+- Diagnostics follow the TableTest format. They do not check that a value converts to the type of its parameter.
 
 ## Contributing
 

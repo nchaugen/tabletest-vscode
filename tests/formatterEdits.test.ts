@@ -328,7 +328,7 @@ test("aligns Java string-array columns after escaping quoted scalar values and b
     "  \"Scenario|Scalar value|Collection literal|Map literal\",",
     "  \"double quoted comma|\\\"Hello, world\\\"|[1,2,3]|[plain: other]\",",
     "  \"quoted whitespace|\\\"  padded  \\\"|[[1,2],[3,4]]|[\\\"key:colon\\\": [left: [1,2], right: {3,4}]]\",",
-    "  \"escaped quotes and slash|\\\"Say \\\\\\\"hi\\\\\\\"\\\"|[path\\\\\\\\file, \\\"A,B\\\"]|[\\\"(s)u[c]c{e}ss\\\": false]\"",
+    "  \"escaped quotes and slash|'Say \\\\\\\"hi\\\\\\\"'|[path\\\\\\\\file, \\\"A,B\\\"]|[\\\"(s)u[c]c{e}ss\\\": false]\"",
     "})"
   ].join("\n");
 
@@ -355,7 +355,7 @@ test("aligns Java string-array columns after escaping quoted scalar values and b
   );
   assert.ok(updated.includes("\"double quoted comma      | \\\"Hello, world\\\""));
   assert.ok(updated.includes("\"quoted whitespace        | \\\"  padded  \\\""));
-  assert.ok(updated.includes("\"escaped quotes and slash | \\\"Say \\\\\\\"hi\\\\\\\"\\\""));
+  assert.ok(updated.includes("\"escaped quotes and slash | 'Say \\\\\\\"hi\\\\\\\"'"));
 });
 
 test("keeps CRLF line endings when formatting a text block in a CRLF document", () => {

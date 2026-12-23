@@ -1,3 +1,5 @@
+import { isRowLine } from "./rowSyntax";
+
 export type KnownIssueMarker = {
   line: number;
   wordStart: number;
@@ -10,7 +12,7 @@ const markerPattern = /^(\s*\/\/\s*)(@known-issue)(?=[:\s]|$)/;
 
 /** Finds the known-issue markers of a table, and the row that each one marks. */
 export function findKnownIssueMarkers(lines: string[]): KnownIssueMarker[] {
-  const headerLine = lines.findIndex(isRow);
+  const headerLine = lines.findIndex(isRowLine);
 
   return lines.flatMap((text, line) => {
     const match = markerPattern.exec(text);
@@ -18,7 +20,7 @@ export function findKnownIssueMarkers(lines: string[]): KnownIssueMarker[] {
       return [];
     }
     const wordStart = (match[1] ?? "").length;
-    const marksDataRow = headerLine !== -1 && line > headerLine && isRow(lines[line + 1] ?? "");
+    const marksDataRow = headerLine !== -1 && line > headerLine && isRowLine(lines[line + 1] ?? "");
     return [{
       line,
       wordStart,
@@ -26,9 +28,4 @@ export function findKnownIssueMarkers(lines: string[]): KnownIssueMarker[] {
       rowLine: marksDataRow ? line + 1 : null
     }];
   });
-}
-
-function isRow(line: string): boolean {
-  const text = line.trim();
-  return text !== "" && !text.startsWith("//");
 }
