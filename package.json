@@ -3,7 +3,7 @@
   "displayName": "TableTest",
   "description": "Highlight, check and format TableTest tables in Java, Kotlin and .table files. TableTest runs each row of a table as a JUnit test.",
   "icon": "tabletest_128x128.png",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "publisher": "tabletest",
   "repository": {
     "type": "git",
