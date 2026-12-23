@@ -107,6 +107,11 @@
         { "include": "#tableHeaderCell" }
       ]
     },
+    "tableComment": {
+      "patterns": [
+        { "name": "comment.line.double-slash.tabletest", "match": "//.*$" }
+      ]
+    },
     "tableRow": {
       "name": "meta.tabletest.row",
       "begin": "^",
@@ -124,7 +129,7 @@
       },
       "end": "(?=\\|)|(?=\\\"\\\"\\\")|$",
       "patterns": [
-        { "name": "comment.line.double-slash.tabletest", "match": "//.*$" },
+        { "include": "#tableComment" },
         { "include": "#stringDouble" },
         { "include": "#stringSingle" },
         { "include": "#mapLiteral" },
@@ -142,7 +147,7 @@
       },
       "end": "(?=\\|)|(?=\\\"\\\"\\\")|$",
       "patterns": [
-        { "name": "comment.line.double-slash.tabletest", "match": "//.*$" },
+        { "include": "#tableComment" },
         { "include": "#stringDouble" },
         { "include": "#stringSingle" },
         { "include": "#mapLiteral" },

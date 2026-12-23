@@ -136,7 +136,7 @@
       "begin": "^(?=\\s*\\\"\\s*(?://.*)?\\\"\\s*,?$)",
       "while": "^\\s*\\\"\\s*(?://.*)?\\\"\\s*,?$",
       "patterns": [
-        { "name": "comment.line.double-slash.tabletest", "match": "//.*(?=\\\")" }
+        { "include": "#tableCommentInArray" }
       ]
     },
     "tabletestArrayHeaderAndRemainingRows": {
@@ -217,7 +217,7 @@
     },
     "tableHeaderInArray": {
       "patterns": [
-        { "name": "comment.line.double-slash.tabletest", "match": "//.*(?=(?<!\\\\)\\\")" },
+        { "include": "#tableCommentInArray" },
         { "include": "#stringDoubleEscapedForArray" },
         { "include": "#stringDouble" },
         { "include": "#stringSingle" },
@@ -232,7 +232,7 @@
     },
     "tableRowInArray": {
       "patterns": [
-        { "name": "comment.line.double-slash.tabletest", "match": "//.*(?=(?<!\\\\)\\\")" },
+        { "include": "#tableCommentInArray" },
         { "include": "#stringDoubleEscapedForArray" },
         { "include": "#stringDouble" },
         { "include": "#stringSingle" },
@@ -272,7 +272,7 @@
       "begin": "^(?=[ \\t]*(?://|$))",
       "while": "^[ \\t]*(?://.*)?$",
       "patterns": [
-        { "name": "comment.line.double-slash.tabletest", "match": "//.*$" }
+        { "include": "#tableComment" }
       ]
     },
     "tableHeaderAndRemainingRows": {
@@ -289,6 +289,16 @@
       "end": "(?=(?<!\\\\)\\\"\\\"\\\")|$",
       "patterns": [
         { "include": "#tableHeaderCell" }
+      ]
+    },
+    "tableComment": {
+      "patterns": [
+        { "name": "comment.line.double-slash.tabletest", "match": "//.*$" }
+      ]
+    },
+    "tableCommentInArray": {
+      "patterns": [
+        { "name": "comment.line.double-slash.tabletest", "match": "//.*(?=(?<!\\\\)\\\")" }
       ]
     },
     "tableRow": {
@@ -308,7 +318,7 @@
       },
       "end": "(?=\\|)|(?=(?<!\\\\)\\\"\\\"\\\")|$",
       "patterns": [
-        { "name": "comment.line.double-slash.tabletest", "match": "//.*$" },
+        { "include": "#tableComment" },
         { "include": "#stringDouble" },
         { "include": "#stringSingle" },
         { "include": "#mapLiteral" },
@@ -326,7 +336,7 @@
       },
       "end": "(?=\\|)|(?=(?<!\\\\)\\\"\\\"\\\")|$",
       "patterns": [
-        { "name": "comment.line.double-slash.tabletest", "match": "//.*$" },
+        { "include": "#tableComment" },
         { "include": "#stringDouble" },
         { "include": "#stringSingle" },
         { "include": "#mapLiteral" },

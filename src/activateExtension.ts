@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { TableTestFormatter } from "./formatter";
 import type { JavaFormatterProfileReader } from "./javaFormatterProfileReader";
-import { registerTableHeaderDecorations } from "./tableHeaderDecorations";
+import { registerTableDecorations } from "./tableDecorations";
 import { TableHeaderSemanticTokensProvider, tableHeaderSemanticLegend } from "./tableHeaderSemanticTokens";
 import { registerTableDiagnostics } from "./tableDiagnostics";
 
@@ -17,7 +17,7 @@ export function activateTableTestExtension(
   const semanticTokensProvider = new TableHeaderSemanticTokensProvider();
   const supportedLanguages = new Set(["java", "kotlin", "tabletest"]);
   registerTableDiagnostics(context);
-  registerTableHeaderDecorations(context);
+  registerTableDecorations(context);
 
   context.subscriptions.push(
     vscode.languages.registerDocumentSemanticTokensProvider(

@@ -9,7 +9,7 @@ import type {
   ExtractedTableStringArrayRow
 } from "./parser";
 
-type SupportedLanguage = "java" | "kotlin" | "tabletest";
+export type SupportedLanguage = "java" | "kotlin" | "tabletest";
 
 export type AbsoluteSpan = {
   start: number;
@@ -22,7 +22,7 @@ export type HeaderTokenSpan = AbsoluteSpan & {
   tokenType: TableHeaderTokenType;
 };
 
-type LineWithOffset = {
+export type LineWithOffset = {
   text: string;
   startOffset: number;
 };
@@ -74,7 +74,7 @@ function headerTokenSpansForStringArray(rows: ExtractedTableStringArrayRow[]): H
   });
 }
 
-function linesWithOffsets(text: string): LineWithOffset[] {
+export function linesWithOffsets(text: string): LineWithOffset[] {
   const lines: LineWithOffset[] = [];
   let lineStart = 0;
 
