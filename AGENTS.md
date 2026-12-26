@@ -15,8 +15,9 @@ highlighting); `language-configuration.tabletest.json` is the language config.
 - Unit: `npm test` — formatter tests plus grammar tests (`vscode-tmgrammar-test` against
   `tests/grammar/**/*.syntax`).
 - Spec cases: `tests/fixtures/spec` is a copy of the fixtures of `tabletest-spec`, which decide what is
-  valid and how a table formats. Copy them again with `scripts/sync-fixtures.sh`; before a release,
-  `scripts/sync-fixtures.sh --check` must pass. `tests/specFixtures.test.ts` lists the cases that the
+  valid and how a table formats. Copy the fixtures of a spec version with
+  `scripts/sync-fixtures.sh 0.1.0`; `SPEC_VERSION` beside the copy names the version. Before a release,
+  `scripts/sync-fixtures.sh --check` must pass: it compares the copy with that version of the spec. `tests/specFixtures.test.ts` lists the cases that the
   extension leaves by choice.
 - Integration: `npm run test:integration`; full suite: `npm run test:full`.
 - Package VSIX: `npm run package`.
